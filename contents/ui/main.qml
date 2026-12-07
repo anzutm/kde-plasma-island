@@ -65,7 +65,7 @@ PlasmoidItem {
             color:   root.bgColor
             opacity: root.pillOpacity
 
-            layer.enabled: true
+            layer.enabled: root.pillOpacity > 0.01
             layer.effect: MultiEffect {
                 shadowEnabled:          true
                 shadowColor:            root.isLight ? Qt.rgba(0, 0, 0, 0.18) : Qt.rgba(0, 0, 0, 0.55)

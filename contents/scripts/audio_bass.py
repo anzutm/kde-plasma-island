@@ -19,6 +19,11 @@ import sys
 import threading
 import time
 
+try:
+    import numpy as np
+except ImportError:
+    np = None
+
 
 SAMPLE_RATE = 8000
 FFT_SIZE = 512          # 15.625 Hz/bin frequency resolution
@@ -28,6 +33,7 @@ IDLE_TIMEOUT_SEC = 3.5
 
 # Precompute Hann window & bit-reversed Cooley-Tukey FFT tables once at startup
 HANN = [0.5 * (1.0 - math.cos(2.0 * math.pi * i / (FFT_SIZE - 1))) for i in range(FFT_SIZE)]
+HANN_NP = np.hanning(FFT_SIZE) if np is not None else None
 _BITS = FFT_SIZE.bit_length() - 1
 REV = [int(f"{i:0{_BITS}b}"[::-1], 2) for i in range(FFT_SIZE)]
 STAGES = []
@@ -52,6 +58,10 @@ BAND_DEFS = [
 
 
 def compute_fft_magnitudes(ring: list) -> list:
+    if np is not None:
+        spec = np.fft.rfft(np.asarray(ring, dtype=np.float64) * HANN_NP)
+        return np.abs(spec[:FFT_SIZE // 2]).tolist()
+
     re = [ring[REV[i]] * HANN[REV[i]] for i in range(FFT_SIZE)]
     im = [0.0] * FFT_SIZE
     for m, half, tw in STAGES:
@@ -214,12 +224,27 @@ def audio_loop(state: BassState):
 
 def make_handler(state: BassState, server_ref: list):
     class Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def setup(self):
+            self.request.settimeout(2.0)
+            super().setup()
+
         def log_message(self, format, *args):
             return
 
+        def handle(self):
+            try:
+                super().handle()
+            except (TimeoutError, BrokenPipeError, ConnectionResetError, OSError):
+                return
+
         def do_GET(self):
             if self.path == "/stop":
+                self.close_connection = True
                 self.send_response(200)
+                self.send_header("Content-Length", "0")
+                self.send_header("Connection", "close")
                 self.end_headers()
                 state.stop_event.set()
                 if state.parec_proc:
@@ -293,7 +318,7 @@ def run_worker(ppid: int):
 
 def spawn_daemon(ppid: int):
     proc = subprocess.Popen(
-        [sys.executable, os.path.abspath(__file__), "--worker", "--ppid", str(ppid)],
+        [sys.executable, "-B", os.path.abspath(__file__), "--worker", "--ppid", str(ppid)],
         start_new_session=True,
         stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,

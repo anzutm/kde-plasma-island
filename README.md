@@ -7,7 +7,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/KDE%20Plasma-6.0%2B-1d99f3?style=flat-square&logo=kde&logoColor=white" alt="KDE Plasma 6.0+">
   <img src="https://img.shields.io/badge/Qt-6-41cd52?style=flat-square&logo=qt&logoColor=white" alt="Qt 6">
-  <img src="https://img.shields.io/badge/Version-1.1.0-8b5cf6?style=flat-square" alt="Version 1.1.0">
+  <img src="https://img.shields.io/badge/Version-1.2.0-8b5cf6?style=flat-square" alt="Version 1.2.0">
   <a href="https://store.kde.org/p/2382766"><img src="https://img.shields.io/badge/KDE%20Store-Plasma%20Island-1d99f3?style=flat-square&logo=kde&logoColor=white" alt="KDE Store"></a>
   <img src="https://img.shields.io/badge/License-GPL--2.0--or--later-blue?style=flat-square" alt="License GPL-2.0-or-later">
 </p>
@@ -29,7 +29,7 @@
 - **Workspaces** — Virtual desktop indicator with click switching, scroll cycling, and optional hide-empty toggle.
 - **Media Player** — Album art, scrolling title, playback controls, auto-hide option, and a real-time bass-reactive waveform.
 - **System Status** — Wi-Fi, Bluetooth toggle, battery, volume (mute & scroll), network speed, CPU, temperature, RAM, and quick Settings/KRunner shortcuts.
-- **Appearance** — Full-width 3-zone bar or compact pill, Dark & Light modes, `0%–100%` opacity, custom colors, and 8 theme presets.
+- **Appearance** — Full-width 3-zone bar or compact pill, Dark & Light modes, `0%–100%` opacity, custom colors, optional hover tooltips, and 8 theme presets.
 
 ---
 
@@ -110,7 +110,8 @@ kde-plasma-island/
 │       ├── StatusWidget.qml
 │       ├── ConfigGeneral.qml
 │       ├── ConfigAppearance.qml
-│       └── ConfigModules.qml
+│       ├── ConfigModules.qml
+│       └── LiveConfigSync.qml
 ├── LICENSE
 ├── metadata.json
 └── README.md

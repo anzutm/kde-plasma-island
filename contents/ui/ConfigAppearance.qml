@@ -17,6 +17,7 @@ KCM.SimpleKCM {
     property string cfg_themeMode:        "dark"
     property string cfg_pillBackground:   "#1e1f22"
     property string cfg_accentColor:      "#8b5cf6"
+    property alias  cfg_showTooltips:     tooltipsSwitch.checked
     property bool   unsavedChanges:       liveSync.unsavedChanges
 
     function saveConfig() {
@@ -28,7 +29,7 @@ KCM.SimpleKCM {
         targetPage: page
         keys: [
             "pillOpacity", "pillBorderRadius", "widgetScale",
-            "themeMode", "pillBackground", "accentColor"
+            "themeMode", "pillBackground", "accentColor", "showTooltips"
         ]
     }
 
@@ -188,6 +189,12 @@ KCM.SimpleKCM {
                 QC.ToolTip.text:    i18n("Click to pick accent color")
                 QC.ToolTip.delay:   400
             }
+        }
+
+        // Hover tooltips toggle
+        QC.Switch {
+            id: tooltipsSwitch
+            Kirigami.FormData.label: i18n("Show hover tooltips")
         }
 
         // ── 2. Live Preview ───────────────────────────────────────

@@ -96,7 +96,13 @@ KCM.SimpleKCM {
             editable: true
             Kirigami.FormData.label: i18n("Refresh interval (minutes)")
             enabled: weatherSwitch.checked
+            validator: RegularExpressionValidator { regularExpression: /^\s*\d+\s*.*$/ }
             textFromValue: function(value) { return i18n("%1 min", value) }
+            valueFromText: function(text) {
+                const m = String(text).match(/\d+/)
+                const parsed = m ? parseInt(m[0], 10) : value
+                return Math.max(from, Math.min(to, isNaN(parsed) ? value : parsed))
+            }
         }
     }
 }

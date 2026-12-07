@@ -3,6 +3,8 @@
 import QtQuick
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.components as PC3
+import org.kde.plasma.core as PlasmaCore
+import org.kde.plasma.plasmoid
 
 Item {
     id: root
@@ -13,17 +15,46 @@ Item {
     readonly property string location:       plasmoid.configuration.weatherLocation
     readonly property bool   isAutoLocation: location.trim() === ""
     readonly property bool   isLight:        plasmoid.configuration.themeMode === "light"
+    readonly property bool   showTooltips:   plasmoid.configuration.showTooltips !== false
     property real uiScale: 1.0
 
-    onTempUnitChanged:       if (showWidget) fetchWeather()
-    onLocationChanged:       if (showWidget) locationDebounce.restart()
-    onRefreshMinutesChanged: refreshTimer.restart()
+    onShowWidgetChanged: {
+        if (showWidget) {
+            refreshTimer.restart()
+        } else {
+            refreshTimer.stop()
+            locationDebounce.stop()
+            requestTimeout.stop()
+            if (root._activeXhr) {
+                root._activeXhr.abort()
+                root._activeXhr = null
+            }
+            root.loading = false
+        }
+    }
+    onTempUnitChanged: {
+        if (root._cachedTempC !== "" && root._cachedTempF !== "") {
+            root.temp = (root.tempUnit === "F" ? root._cachedTempF : root._cachedTempC) + "°" + root.tempUnit
+        } else if (showWidget) {
+            fetchWeather()
+        }
+    }
+    onLocationChanged: {
+        root._cachedTempC = ""
+        root._cachedTempF = ""
+        if (showWidget) locationDebounce.restart()
+    }
+    onRefreshMinutesChanged: {
+        if (showWidget) refreshTimer.restart()
+    }
 
     visible:        showWidget
     implicitWidth:  showWidget ? row.implicitWidth + Math.round(18 * uiScale) : 0
     implicitHeight: Math.round(34 * uiScale)
 
     property string temp:         "--"
+    property string _cachedTempC: ""
+    property string _cachedTempF: ""
     property string weatherCode:  "113"
     property bool   loading:      true
     property bool   hasError:     false
@@ -43,6 +74,7 @@ Item {
     }
 
     function fetchWeather() {
+        if (!root.showWidget) return
         if (root._activeXhr) {
             root._activeXhr.abort()
             root._activeXhr = null
@@ -57,27 +89,26 @@ Item {
 
         const xhr = new XMLHttpRequest()
         root._activeXhr = xhr
-        xhr.timeout = 10000
-        xhr.ontimeout = function() {
-            if (root._activeXhr !== xhr) return
-            root._activeXhr = null
-            root.loading = false
-            root.hasError = true
-        }
+        requestTimeout.restart()
+
         xhr.onerror = function() {
             if (root._activeXhr !== xhr) return
+            requestTimeout.stop()
             root._activeXhr = null
             root.loading = false
             root.hasError = true
         }
         xhr.onreadystatechange = function() {
             if (xhr.readyState !== XMLHttpRequest.DONE || root._activeXhr !== xhr) return
+            requestTimeout.stop()
             root._activeXhr = null
             if (xhr.status === 200) {
                 try {
                     const data = JSON.parse(xhr.responseText)
                     const cc   = data.current_condition[0]
-                    const t    = root.tempUnit === "F" ? cc.temp_F : cc.temp_C
+                    root._cachedTempC = String(cc.temp_C)
+                    root._cachedTempF = String(cc.temp_F)
+                    const t    = root.tempUnit === "F" ? root._cachedTempF : root._cachedTempC
                     root.temp        = t + "°" + root.tempUnit
                     root.weatherCode = cc.weatherCode
                     root.hasError    = false
@@ -94,10 +125,25 @@ Item {
     }
 
     Timer {
+        id: requestTimeout
+        interval: 10000
+        repeat:   false
+        onTriggered: {
+            if (root._activeXhr) {
+                const xhr = root._activeXhr
+                root._activeXhr = null
+                xhr.abort()
+                root.loading = false
+                root.hasError = true
+            }
+        }
+    }
+
+    Timer {
         id: locationDebounce
         interval: 400
         repeat:   false
-        onTriggered: root.fetchWeather()
+        onTriggered: if (root.showWidget) root.fetchWeather()
     }
 
     Timer {
@@ -135,23 +181,37 @@ Item {
         }
     }
 
+    readonly property string locationLabel: root.isAutoLocation
+                                          ? i18n("Auto-detected via IP")
+                                          : root.location.trim()
+
     MouseArea {
         id: weatherMouseArea
         anchors.fill: parent
         hoverEnabled: true
         cursorShape:  Qt.PointingHandCursor
-        onClicked:    root.fetchWeather()
+        onClicked: {
+            weatherTip.hideToolTip()
+            root.fetchWeather()
+        }
+
+        PlasmaCore.ToolTipArea {
+            id: weatherTip
+            anchors.fill: parent
+            visible:      root.showTooltips
+            enabled:      root.showTooltips
+            active:       root.showTooltips
+            interactive:  false
+            location:     Plasmoid.location
+            textFormat:   Text.PlainText
+            mainText:     root.loading
+                          ? i18n("Fetching weather...")
+                          : i18n("Weather: %1", root.temp)
+            subText:      root.loading
+                          ? root.locationLabel
+                          : (root.hasError
+                             ? i18n("%1 — Refresh failed, click to retry", root.locationLabel)
+                             : i18n("%1 — Click to refresh", root.locationLabel))
+        }
     }
-
-    readonly property string locationLabel: root.isAutoLocation
-                                          ? i18n("Auto-detected via IP")
-                                          : root.location.trim()
-
-    PC3.ToolTip.text:    root.loading
-                         ? i18n("Fetching weather (%1)...", root.locationLabel)
-                         : (root.hasError
-                            ? i18n("Last: %1 (%2 — Refresh failed, click to retry)", root.temp, root.locationLabel)
-                            : i18n("Current: %1 (%2 — Click to refresh)", root.temp, root.locationLabel))
-    PC3.ToolTip.visible: weatherMouseArea.containsMouse
-    PC3.ToolTip.delay:   600
 }

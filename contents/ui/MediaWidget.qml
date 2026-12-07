@@ -26,7 +26,7 @@ Item {
     property int    _syncSeq:       0
 
     // Real-time PipeWire FFT bass analyzer state (with automatic fallback)
-    readonly property string bassScriptPath: Qt.resolvedUrl("../scripts/audio_bass.py").toString().replace(/^file:\/\//, "")
+    readonly property string bassScriptPath: decodeURIComponent(Qt.resolvedUrl("../scripts/audio_bass.py").toString().replace(/^file:\/\//, ""))
     property int  bassPort:        0
     property bool _bassStarting:   false
     property bool _bassInFlight:   false
@@ -158,7 +158,7 @@ Item {
         root._bassStarting = true
         const safePath = root.bassScriptPath.replace(/'/g, "'\\''")
         mediaExec.connectSource(
-            `bash -c 'python3 '\''${safePath}'\'' --ppid $(ps -o ppid= -p $$ | tr -d " ")'  # bass_start_${Date.now()}`
+            `python3 -B '${safePath}' --ppid "$(ps -o ppid= -p $$ | tr -d ' ')"  # bass_start_${Date.now()}`
         )
     }
 
@@ -311,6 +311,8 @@ Item {
                 id: artImage
                 anchors.fill:  parent
                 source:        root.albumArt
+                sourceSize.width:  artBox.boxSize * 2
+                sourceSize.height: artBox.boxSize * 2
                 fillMode:      Image.PreserveAspectCrop
                 visible:       false
                 asynchronous:  true

@@ -27,6 +27,9 @@
     <entry name="themeMode" type="String">
       <default>dark</default>
     </entry>
+    <entry name="showTooltips" type="Bool">
+      <default>true</default>
+    </entry>
   </group>
 
   <!-- Clock -->

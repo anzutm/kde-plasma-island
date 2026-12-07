@@ -2,7 +2,9 @@
 // Native KDE TaskManager integration: 0ms reactivity, zero polling subprocesses, supports Hide Empty Workspaces
 import QtQuick
 import org.kde.plasma.components as PC3
+import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.plasma5support as P5Support
+import org.kde.plasma.plasmoid
 import org.kde.taskmanager as TaskManager
 
 Item {
@@ -10,7 +12,8 @@ Item {
 
     readonly property bool showWidget: plasmoid.configuration.showWorkspaceWidget
     readonly property bool hideEmpty:  plasmoid.configuration.workspaceHideEmpty
-    readonly property bool isLight:    plasmoid.configuration.themeMode === "light"
+    readonly property bool isLight:      plasmoid.configuration.themeMode === "light"
+    readonly property bool showTooltips: plasmoid.configuration.showTooltips !== false
     property real uiScale: 1.0
     visible:        showWidget
     implicitWidth:  showWidget ? pillRow.implicitWidth + Math.round(16 * uiScale) : 0
@@ -18,21 +21,35 @@ Item {
 
     property var nonEmptyMap: ({})
 
+    onHideEmptyChanged: {
+        if (hideEmpty) refreshNonEmpty()
+        else nonEmptyDebounce.stop()
+    }
+
+    Timer {
+        id: nonEmptyDebounce
+        interval: 50
+        repeat:   false
+        onTriggered: root.refreshNonEmpty()
+    }
+
     TaskManager.VirtualDesktopInfo {
         id: vdi
+        onDesktopIdsChanged: if (root.hideEmpty) root.refreshNonEmpty()
     }
 
     TaskManager.TasksModel {
         id: tasksModel
         groupMode: TaskManager.TasksModel.GroupDisabled
-        onRowsInserted: refreshNonEmpty()
-        onRowsRemoved:  refreshNonEmpty()
-        onDataChanged:  refreshNonEmpty()
-        onModelReset:   refreshNonEmpty()
-        Component.onCompleted: refreshNonEmpty()
+        onRowsInserted: if (root.hideEmpty) refreshNonEmpty()
+        onRowsRemoved:  if (root.hideEmpty) refreshNonEmpty()
+        onDataChanged:  if (root.hideEmpty) nonEmptyDebounce.restart()
+        onModelReset:   if (root.hideEmpty) refreshNonEmpty()
+        Component.onCompleted: if (root.hideEmpty) refreshNonEmpty()
     }
 
     function refreshNonEmpty() {
+        if (!root.hideEmpty) return
         const map = {}
         const n = tasksModel.count
         for (let i = 0; i < n; i++) {
@@ -58,7 +75,8 @@ Item {
         return idx >= 0 ? idx : 0
     }
 
-    // Tracked Plasma 6 compatibility dependency (plasma5support executable engine)
+    // TaskManager.VirtualDesktopInfo is read-only in Plasma 6 QML (no desktop switch invokable),
+    // so switching desktops uses KWin's D-Bus VirtualDesktopManager via plasma5support executable engine.
     P5Support.DataSource {
         id: kwin
         engine: "executable"
@@ -75,7 +93,7 @@ Item {
         kwin.connectSource(
             `qdbus6 org.kde.KWin /VirtualDesktopManager ` +
             `org.freedesktop.DBus.Properties.Set ` +
-            `org.kde.KWin.VirtualDesktopManager current "${uuid}" >/dev/null 2>&1 &`
+            `org.kde.KWin.VirtualDesktopManager current "${uuid}" >/dev/null 2>&1 &  # ws_${Date.now()}`
         )
     }
 
@@ -156,14 +174,25 @@ Item {
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape:  Qt.PointingHandCursor
-                    onClicked:    root.switchTo(index)
-                }
+                    onClicked: {
+                        wsTip.hideToolTip()
+                        root.switchTo(index)
+                    }
 
-                PC3.ToolTip.visible: wsArea.containsMouse
-                PC3.ToolTip.text:    (vdi.desktopNames && vdi.desktopNames[index])
-                                     ? i18n("%1 (%2)", vdi.desktopNames[index], index + 1)
-                                     : i18n("Workspace %1", index + 1)
-                PC3.ToolTip.delay:   600
+                    PlasmaCore.ToolTipArea {
+                        id:           wsTip
+                        anchors.fill: parent
+                        visible:      root.showTooltips
+                        enabled:      root.showTooltips
+                        active:       root.showTooltips
+                        interactive:  false
+                        location:     Plasmoid.location
+                        textFormat:   Text.PlainText
+                        mainText:     (vdi.desktopNames && vdi.desktopNames[index])
+                                      ? i18n("%1 (%2)", vdi.desktopNames[index], index + 1)
+                                      : i18n("Workspace %1", index + 1)
+                    }
+                }
             }
         }
     }

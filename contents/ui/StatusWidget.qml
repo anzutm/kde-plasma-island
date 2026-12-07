@@ -3,7 +3,9 @@
 import QtQuick
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.components as PC3
+import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.plasma5support as P5Support
+import org.kde.plasma.plasmoid
 
 Item {
     id: root
@@ -14,6 +16,9 @@ Item {
                                        || (plasmoid.configuration.statusShowVolume && volumePercent >= 0)
     readonly property bool showGroup3: plasmoid.configuration.statusShowNetSpeed || plasmoid.configuration.statusShowCpu
                                        || plasmoid.configuration.statusShowTemp || plasmoid.configuration.statusShowRam
+    readonly property bool needsTelemetry: showWidget && (showGroup1 || showGroup3
+                                           || plasmoid.configuration.statusShowBattery
+                                           || plasmoid.configuration.statusShowVolume)
     readonly property bool hasAnyModule: showWidget && (showGroup1 || showGroup2 || showGroup3 || plasmoid.configuration.statusShowActions)
     property real uiScale: 1.0
 
@@ -25,7 +30,6 @@ Item {
     property string wifiSsid:        ""
     property bool   wifiConnected:   false
     property bool   bluetoothOn:     false
-    property string bluetoothDevice: ""
     property int    batteryPercent:  -1
     property bool   batteryCharging: false
     property int    volumePercent:   -1
@@ -35,7 +39,8 @@ Item {
     property string cpuTemp:         "--"
     property int    ramPercent:      0
 
-    readonly property bool isLight: plasmoid.configuration.themeMode === "light"
+    readonly property bool isLight:      plasmoid.configuration.themeMode === "light"
+    readonly property bool showTooltips: plasmoid.configuration.showTooltips !== false
     readonly property string accent: /^#[0-9a-fA-F]{6}$/.test(plasmoid.configuration.accentColor)
                                      ? plasmoid.configuration.accentColor : "#8b5cf6"
 
@@ -137,7 +142,7 @@ Item {
                     if (plasmoid.configuration.statusShowBattery) {
                         const pct = parseInt(parts[7])
                         root.batteryPercent = isNaN(pct) ? -1 : pct
-                        root.batteryCharging = parts[8].toLowerCase().includes("charging")
+                        root.batteryCharging = parts[8].trim().toLowerCase() === "charging"
                     }
                 }
             }
@@ -195,7 +200,7 @@ Item {
     Timer {
         id: pollTimer
         interval:         Math.max(1, parseInt(plasmoid.configuration.statusRefreshInterval) || 3) * 1000
-        running:          root.showWidget
+        running:          root.needsTelemetry
         repeat:           true
         triggeredOnStart: true
         onTriggered:      exec.connectSource(root.buildPollCmd())
@@ -265,14 +270,26 @@ Item {
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape:  Qt.PointingHandCursor
-                    onClicked:    exec.connectSource(`kcmshell6 kcm_networkmanagement >/dev/null 2>&1 &  # net_${Date.now()}`)
-                }
+                    onClicked: {
+                        wifiTip.hideToolTip()
+                        exec.connectSource(`kcmshell6 kcm_networkmanagement >/dev/null 2>&1 &  # net_${Date.now()}`)
+                    }
 
-                PC3.ToolTip.visible: wifiArea.containsMouse
-                PC3.ToolTip.text:    root.wifiConnected
-                                     ? i18n("Wi-Fi: %1\nClick for settings", root.wifiSsid)
-                                     : i18n("Wi-Fi Disconnected")
-                PC3.ToolTip.delay:   600
+                    PlasmaCore.ToolTipArea {
+                        id:           wifiTip
+                        anchors.fill: parent
+                        visible:      root.showTooltips
+                        enabled:      root.showTooltips
+                        active:       root.showTooltips
+                        interactive:  false
+                        location:     Plasmoid.location
+                        textFormat:   Text.PlainText
+                        mainText:     root.wifiConnected
+                                      ? i18n("Wi-Fi: %1", root.wifiSsid)
+                                      : i18n("Wi-Fi Disconnected")
+                        subText:      i18n("Click for settings")
+                    }
+                }
             }
 
             // Bluetooth Badge (Icon ONLY)
@@ -317,14 +334,24 @@ Item {
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape:  Qt.PointingHandCursor
-                    onClicked:    root.toggleBluetooth()
-                }
+                    onClicked: {
+                        btTip.hideToolTip()
+                        root.toggleBluetooth()
+                    }
 
-                PC3.ToolTip.visible: btArea.containsMouse
-                PC3.ToolTip.text:    root.bluetoothOn
-                                     ? i18n("Bluetooth: On\nClick to turn off")
-                                     : i18n("Bluetooth: Off\nClick to turn on")
-                PC3.ToolTip.delay:   600
+                    PlasmaCore.ToolTipArea {
+                        id:           btTip
+                        anchors.fill: parent
+                        visible:      root.showTooltips
+                        enabled:      root.showTooltips
+                        active:       root.showTooltips
+                        interactive:  false
+                        location:     Plasmoid.location
+                        textFormat:   Text.PlainText
+                        mainText:     root.bluetoothOn ? i18n("Bluetooth: On") : i18n("Bluetooth: Off")
+                        subText:      root.bluetoothOn ? i18n("Click to turn off") : i18n("Click to turn on")
+                    }
+                }
             }
         }
 
@@ -383,15 +410,17 @@ Item {
                     }
                 }
 
-                MouseArea {
-                    id: batArea
+                PlasmaCore.ToolTipArea {
                     anchors.fill: parent
-                    hoverEnabled: true
+                    visible:      root.showTooltips
+                    enabled:      root.showTooltips
+                    active:       root.showTooltips
+                    interactive:  false
+                    location:     Plasmoid.location
+                    textFormat:   Text.PlainText
+                    mainText:     i18n("Battery: %1%", root.batteryPercent)
+                    subText:      root.batteryCharging ? i18n("Charging") : i18n("Discharging")
                 }
-
-                PC3.ToolTip.visible: batArea.containsMouse
-                PC3.ToolTip.text:    i18n("Battery: %1% (%2)", root.batteryPercent, root.batteryCharging ? i18n("Charging") : i18n("Discharging"))
-                PC3.ToolTip.delay:   600
             }
 
             // Volume (Click to mute, scroll wheel to adjust)
@@ -440,7 +469,7 @@ Item {
                     onWheel: function(wheel) {
                         wheel.accepted = true
                         if (wheel.angleDelta.y > 0) {
-                            exec.connectSource(`wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+ >/dev/null 2>&1 &  # vol_${Date.now()}`)
+                            exec.connectSource(`(wpctl set-mute @DEFAULT_AUDIO_SINK@ 0; wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+) >/dev/null 2>&1 &  # vol_${Date.now()}`)
                             root.volumePercent = Math.min(100, root.volumePercent + 5)
                             root.volumeMuted = false
                         } else if (wheel.angleDelta.y < 0) {
@@ -449,16 +478,28 @@ Item {
                         }
                     }
                     onClicked: {
+                        volTip.hideToolTip()
                         exec.connectSource(`wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle >/dev/null 2>&1 &  # mute_${Date.now()}`)
                         root.volumeMuted = !root.volumeMuted
                     }
-                }
 
-                PC3.ToolTip.visible: volArea.containsMouse
-                PC3.ToolTip.text:    root.volumeMuted
-                                     ? i18n("Volume: Muted\nClick to unmute, scroll to adjust")
-                                     : i18n("Volume: %1%\nClick to mute, scroll to adjust", root.volumePercent)
-                PC3.ToolTip.delay:   600
+                    PlasmaCore.ToolTipArea {
+                        id:           volTip
+                        anchors.fill: parent
+                        visible:      root.showTooltips
+                        enabled:      root.showTooltips
+                        active:       root.showTooltips
+                        interactive:  false
+                        location:     Plasmoid.location
+                        textFormat:   Text.PlainText
+                        mainText:     root.volumeMuted
+                                      ? i18n("Volume: Muted")
+                                      : i18n("Volume: %1%", root.volumePercent)
+                        subText:      root.volumeMuted
+                                      ? i18n("Click to unmute, scroll to adjust")
+                                      : i18n("Click to mute, scroll to adjust")
+                    }
+                }
             }
         }
 
@@ -589,6 +630,7 @@ Item {
 
         // ─ Group 4: Quick Actions ─────────────────────────────────
         Row {
+            id: actionsRow
             readonly property int actSize: Math.round(26 * root.uiScale)
             spacing: Math.round(5 * root.uiScale)
             anchors.verticalCenter: parent.verticalCenter
@@ -601,7 +643,7 @@ Item {
                 ]
 
                 Rectangle {
-                    width:  parent.actSize; height: parent.actSize; radius: parent.actSize / 2
+                    width:  actionsRow.actSize; height: actionsRow.actSize; radius: actionsRow.actSize / 2
                     color:  actionArea.containsMouse
                             ? (root.isLight ? Qt.rgba(0, 0, 0, 0.14) : Qt.rgba(1, 1, 1, 0.18))
                             : (root.isLight ? Qt.rgba(0, 0, 0, 0.07) : Qt.rgba(1, 1, 1, 0.08))
@@ -618,16 +660,27 @@ Item {
                         color: root.isLight ? "#18181b" : "white"
                     }
 
-                    PC3.ToolTip.visible: actionArea.containsMouse
-                    PC3.ToolTip.text:    modelData.tooltip
-                    PC3.ToolTip.delay:   600
-
                     MouseArea {
                         id:           actionArea
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape:  Qt.PointingHandCursor
-                        onClicked:    exec.connectSource(`${modelData.cmd}  # act_${Date.now()}`)
+                        onClicked: {
+                            actionTip.hideToolTip()
+                            exec.connectSource(`${modelData.cmd}  # act_${Date.now()}`)
+                        }
+
+                        PlasmaCore.ToolTipArea {
+                            id:           actionTip
+                            anchors.fill: parent
+                            visible:      root.showTooltips
+                            enabled:      root.showTooltips
+                            active:       root.showTooltips
+                            interactive:  false
+                            location:     Plasmoid.location
+                            textFormat:   Text.PlainText
+                            mainText:     modelData.tooltip
+                        }
                     }
                 }
             }
